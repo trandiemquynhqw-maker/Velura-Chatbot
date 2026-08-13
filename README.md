@@ -1,146 +1,196 @@
-# 🌸 Velura Fashion AI Stylist Chatbot (Multi-Agent RAG System)
+# Velura Fashion AI Stylist Chatbot
 
-Dự án này là hệ thống Chatbot AI tư vấn thời trang chuyên nghiệp cho thương hiệu **Velura**, được tối ưu hóa cho mục đích học tập và báo cáo môn học AI. Hệ thống sử dụng kiến trúc **Multi-Agent** thông minh, kết hợp mô hình **Groq (Llama 3.3)** và **Supabase Vector Database** để mang lại hiệu năng cao, tốc độ phản hồi nhanh, và hoàn toàn miễn phí.
+AI-powered fashion shopping assistant for Velura, a Vietnamese fashion retail concept. The chatbot helps customers search products, ask for prices, receive size recommendations, and understand shop policies through a Retrieval-Augmented Generation (RAG) workflow.
 
----
+This project combines a custom web chat interface, product catalog data, Supabase Vector Database, Gemini embeddings, Groq Llama 3.3, and an n8n multi-agent workflow.
 
-## 📂 Cấu trúc thư mục dự án
+## My Role
+
+AI Automation / Data & Frontend Developer
+
+- Built the web chat interface using HTML, CSS, and JavaScript.
+- Prepared product and policy data in Excel for chatbot knowledge retrieval.
+- Developed a Python embedding pipeline to load catalog and policy documents into Supabase Vector DB.
+- Designed a multi-agent n8n workflow for product search, price lookup, policy Q&A, and size recommendation.
+- Implemented chat history, product recommendation cards, quick questions, and offline fallback logic.
+
+## Key Features
+
+- RAG-based product consultation using catalog and policy data.
+- Multi-agent workflow in n8n for routing customer questions to the right tool.
+- Vector search with Supabase pgvector and Gemini embeddings.
+- Fast AI response generation with Groq Llama 3.3.
+- Product cards rendered directly inside chatbot replies.
+- Size recommendation flow based on customer height, weight, and product type.
+- Local chat history and recommended products stored in browser localStorage.
+- Offline fallback when the n8n webhook is unavailable, so the UI can still respond to SKU-based questions.
+
+## Tech Stack
+
+| Area | Tools |
+|---|---|
+| Frontend | HTML, CSS, JavaScript |
+| Automation | n8n |
+| LLM | Groq Llama 3.3 |
+| Embeddings | Google Gemini Embeddings |
+| Vector Database | Supabase, pgvector |
+| Data Processing | Python, openpyxl, pandas |
+| Knowledge Base | Excel product catalog and shop policy data |
+
+## System Architecture
 
 ```text
-velura-chatbot/
-├── web_chat/
-│   ├── index.html        # Giao diện chính của trang chatbot Velura (đã loại bỏ guest/user mode, chat trực tiếp)
-│   ├── style.css         # Thiết kế CSS Glassmorphism theo tone màu sang trọng của Velura
-│   └── app.js            # Lập trình kết nối API n8n, hiển thị ảnh trực tiếp trong khung chat và chế độ fallback offline
-├── data_chatbot.xlsx     # File Excel nguồn chứa 100+ dòng dữ liệu sản phẩm (Catalog) và chính sách (Policies) chuẩn
-├── embed_data_supabase.py# Script Python đẩy dữ liệu từ Excel lên cơ sở dữ liệu Supabase
-├── requirements.txt      # Khai báo các thư viện Python cần thiết để chạy script nhúng
-├── workflow_chatbot_supabase.json # File cấu hình n8n Workflow 1-Agent (Cơ bản)
-├── workflow_chatbot_supabase_multi_agent.json # File cấu hình n8n Multi-Agent (Gemini-only)
-└── workflow_chatbot_supabase_multi_agent_groq.json # File cấu hình n8n Multi-Agent nâng cao (Groq Llama 3.3 - Khuyên dùng)
+Customer message
+      |
+      v
+Web chat UI
+      |
+      v
+n8n webhook
+      |
+      v
+Multi-agent router
+      |
+      +--> Product search agent --> Supabase Vector DB
+      +--> Price lookup agent ----> Supabase Vector DB
+      +--> Policy Q&A agent ------> Supabase Vector DB
+      +--> Size logic agent ------> Size recommendation workflow
+      |
+      v
+Groq Llama 3.3 response
+      |
+      v
+Chat UI with text + product cards
 ```
 
----
+## Data Pipeline
 
-## 🛠️ Hướng dẫn cài đặt chi tiết
+The knowledge base starts from `data_chatbot.xlsx`, which contains product catalog and shop policy information.
 
-### Bước 1: Khởi tạo Vector Database trên Supabase (Miễn phí)
+`embed_data_supabase.py` reads the Excel file, converts each product and policy row into a retrieval document, generates 768-dimensional Gemini embeddings, and uploads the records into a Supabase `documents` table.
 
-1. Truy cập [Supabase](https://supabase.com) và đăng nhập bằng tài khoản Github của bạn.
-2. Tạo một **New Project** mới và đợi hệ thống thiết lập cơ sở dữ liệu.
-3. Ở menu bên trái, truy cập vào mục **SQL Editor** -> chọn **New query**.
-4. Dán đoạn mã SQL sau và click **Run** để kích hoạt extension vector và tạo bảng tri thức:
+Each uploaded record contains:
+
+- `content`: searchable natural-language product or policy text.
+- `metadata`: structured fields such as SKU, product name, category, price, promotion price, available sizes, material, stock, image URL, policy topic, and answer.
+- `embedding`: vector representation used for semantic search.
+
+## Repository Structure
+
+```text
+.
+|-- web_chat/
+|   |-- index.html
+|   |-- style.css
+|   `-- app.js
+|-- data_chatbot.xlsx
+|-- embed_data_supabase.py
+|-- workflow_chatbot_supabase_multi_agent_groq.json
+|-- Size Recommendation Logic.json
+|-- HuongDan_Chatbot_RAG.md
+|-- requirements.txt
+`-- README.md
+```
+
+## How To Run
+
+### 1. Install Python dependencies
+
+```bash
+pip install -r requirements.txt
+```
+
+### 2. Create the Supabase vector table
+
+Run this SQL in Supabase SQL Editor:
 
 ```sql
--- 1. Kích hoạt extension pgvector hỗ trợ tìm kiếm vector
 CREATE EXTENSION IF NOT EXISTS vector;
 
--- 2. Tạo bảng documents lưu trữ tài liệu
 CREATE TABLE documents (
   id bigint primary key generated always as identity,
   content text,
   metadata jsonb,
-  embedding vector(768) -- Vector 768 chiều tương thích với Gemini Embeddings
+  embedding vector(768)
 );
 
--- 3. Tạo hàm tìm kiếm tương đồng Cosine (match_documents) bắt buộc cho n8n
-create or replace function match_documents (
+CREATE OR REPLACE FUNCTION match_documents (
   query_embedding vector(768),
   match_count int default null,
   filter jsonb default '{}'
-) returns table (
+) RETURNS TABLE (
   id bigint,
   content text,
   metadata jsonb,
   similarity float
 )
-language plpgsql
-as $$
-begin
-  return query
-  select
+LANGUAGE plpgsql
+AS $$
+BEGIN
+  RETURN QUERY
+  SELECT
     documents.id,
     documents.content,
     documents.metadata,
-    1 - (documents.embedding <=> query_embedding) as similarity
-  from documents
-  where documents.metadata @> filter
-  order by documents.embedding <=> query_embedding
-  limit match_count;
-end;
+    1 - (documents.embedding <=> query_embedding) AS similarity
+  FROM documents
+  WHERE documents.metadata @> filter
+  ORDER BY documents.embedding <=> query_embedding
+  LIMIT match_count;
+END;
 $$;
 ```
 
-5. Vào **Project Settings** (biểu tượng bánh răng) -> Chọn mục **API**:
-   - Copy **Project URL** (sử dụng làm `SUPABASE_URL`).
-   - Copy **Project API Key** (dòng `service_role` hoặc `anon public` để làm `SUPABASE_KEY`).
+### 3. Configure environment variables
 
----
+Set the following variables before running the embedding script:
 
-### Bước 2: Lấy API Keys (Miễn phí)
+```bash
+GEMINI_API_KEY=your_gemini_api_key
+SUPABASE_URL=your_supabase_project_url
+SUPABASE_KEY=your_supabase_key
+```
 
-1. **Google Gemini API Key**:
-   - Truy cập [Google AI Studio](https://aistudio.google.com/).
-   - Click vào nút **Get API Key** -> Chọn **Create API key** và sao chép mã khóa.
-2. **Groq API Key**:
-   - Truy cập [Groq Console](https://console.groq.com/).
-   - Tạo một tài khoản miễn phí và truy cập mục **API Keys** -> click **Create API Key** để lấy khóa kết nối.
+### 4. Upload knowledge base records
 
----
+```bash
+python embed_data_supabase.py
+```
 
-### Bước 3: Nạp dữ liệu sản phẩm lên Supabase
+### 5. Import the n8n workflow
 
-> [!IMPORTANT]
-> Luôn sử dụng tệp Excel nguồn nằm bên trong thư mục `velura-chatbot/data_chatbot.xlsx` để nạp dữ liệu. Tránh dùng các tệp trùng tên nằm ngoài thư mục gốc để đảm bảo tính đồng bộ của dữ liệu (mã SKU, giá bán, số lượng tồn kho).
+Import `workflow_chatbot_supabase_multi_agent_groq.json` into n8n, then configure:
 
-1. Mở Terminal tại thư mục `velura-chatbot/`.
-2. Cài đặt các thư viện Python:
-   ```bash
-   pip install -r requirements.txt
-   ```
-3. Mở file `embed_data_supabase.py` và điền các khóa thông tin kết nối:
-   ```python
-   GEMINI_API_KEY = "Điền_Key_Gemini_Vào_Đây"
-   SUPABASE_URL = "Điền_Supabase_URL_Vào_Đây"
-   SUPABASE_KEY = "Điền_Supabase_Key_Vào_Đây"
-   ```
-4. Chạy script để nhúng và nạp dữ liệu lên Supabase:
-   ```bash
-   python embed_data_supabase.py
-   ```
+- Gemini credentials for embeddings.
+- Groq credentials for the chat model.
+- Supabase credentials for vector search tools.
+- Optional Google Sheets logging for ticket or conversation tracking.
 
----
+### 6. Run the web chat
 
-### Bước 4: Import và Cấu hình n8n Workflow
+Update the webhook URL in `web_chat/app.js` if needed, then open:
 
-1. Mở giao diện n8n cục bộ của bạn (thường là `http://localhost:5678`).
-2. Chọn biểu tượng menu ở góc trên bên phải -> Chọn **Import from file...** và chọn tệp **`workflow_chatbot_supabase_multi_agent_groq.json`**.
-3. Cấu hình Credentials cho các node trong workflow vừa import:
-   - **Google Gemini Embeddings**: Chọn kết nối, dán `GEMINI_API_KEY`.
-   - **Groq Chat Model** (Các node model kết nối với Router và Sub-Agents): Dán `GROQ_API_KEY` của bạn.
-   - **Supabase Vector Store** (Tại các node `tim_san_pham`, `tim_gia`, `tim_chinh_sach`): Nhập thông tin Database Host, Name, User, Password lấy từ **Project Settings -> Database** trên Supabase.
-   - **Log to Google Sheets**: Liên kết tài khoản Google của bạn và chọn tệp Sheets chứa trang tính `Ticket_Log`.
-4. Bật chế độ hoạt động cho workflow bằng cách gạt nút **Active** ở góc trên bên phải n8n sang màu xanh.
+```text
+web_chat/index.html
+```
 
----
+## Demo Questions
 
-### Bước 5: Chạy thử Giao diện Web Chat
+Try these Vietnamese customer messages:
 
-1. Trên n8n, copy địa chỉ **Production URL** của Webhook (ví dụ: `https://ten_mien_cua_ban.app.n8n.cloud/webhook/velura-chat`).
-2. Mở tệp `web_chat/app.js` và cập nhật URL webhook ở dòng 11:
-   ```javascript
-   const N8N_WEBHOOK_URL = 'Địa_Chỉ_Webhook_Production_Vừa_Copy';
-   ```
-3. Mở tệp `web_chat/index.html` trực tiếp trên trình duyệt của bạn để trải nghiệm chat.
+- `Shop co mau so mi nao dep khong?`
+- `Ma TS001 gia bao nhieu vay em?`
+- `Minh cao 1m72 nang 65kg thi mac size gi?`
+- `Chinh sach doi tra hang nhu the nao?`
 
----
+## What This Project Demonstrates
 
-## 💡 Các kịch bản kiểm thử mẫu (UAT Demo)
+- Practical GenAI application design with RAG and vector search.
+- Ability to turn business data into chatbot-ready knowledge.
+- Workflow automation using n8n and API-based AI services.
+- Frontend implementation for an interactive customer support experience.
+- Data handling across Excel, Python, embeddings, metadata, and Supabase.
 
-*   **Tư vấn sản phẩm động (RAG):** *\"Shop có mẫu sơ mi nào đẹp không?\"*
-    - *AI Stylist sẽ gọi tool `tim_san_pham` tra cứu Supabase và phản hồi kèm theo thẻ hình ảnh hiển thị ngay bên trong bong bóng chat của bot.*
-*   **Báo giá sản phẩm:** *\"Mã TS001 giá bao nhiêu vậy em?\"*
-    - *Agent Báo Giá sẽ tra cứu database và đưa ra thông tin giá niêm yết (450k) và giá khuyến mãi (360k).*
-*   **Tư vấn chọn size:** *\"Mình cao 1m72 nặng 65kg muốn mua sơ mi\"*
-    - *Agent Tính Size sẽ tự động truyền các tham số vào công cụ JS để đưa ra khuyến nghị size chuẩn xác nhất.*
-*   **Chế độ UAT Fallback (Ngoại tuyến):** Nếu n8n webhook offline hoặc lỗi kết nối, frontend `app.js` tích hợp sẵn logic fallback thông minh, giúp tự động nhận diện SKU và phản hồi thông tin sản phẩm mẫu cùng hình ảnh minh họa ngay lập tức mà không làm đứt gãy trải nghiệm người dùng.
+## Relevance To Data & AI Internship
+
+This project shows hands-on experience with data preparation, embedding pipelines, vector databases, AI workflow orchestration, and user-facing AI product development. It is relevant to data-focused AI internship work because it connects raw business data to an operational AI assistant with measurable product and customer-service use cases.
